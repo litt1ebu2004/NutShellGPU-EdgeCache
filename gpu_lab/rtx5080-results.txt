@@ -1,0 +1,8 @@
+460 DEF records, 58 x 59 x 6 nodes
+nodes=20532 mismatches=0 boundary_tests=15 cold_gpu_ms=380.207 cpu_us=14.23 gpu_roundtrip_us=29.241 cpu_over_gpu=0.486645
+4427 DEF records, 238 x 234 x 6 nodes
+nodes=334152 mismatches=0 boundary_tests=15 cold_gpu_ms=366.052 cpu_us=233.034 gpu_roundtrip_us=159.993 cpu_over_gpu=1.45653
+16110 DEF records, 571 x 489 x 6 nodes
+nodes=1675314 mismatches=0 boundary_tests=15 cold_gpu_ms=245.4 cpu_us=1164.55 gpu_roundtrip_us=404.617 cpu_over_gpu=2.87815
+61058 DEF records, 1519 x 1081 x 6 nodes
+nodes=9852234 mismatches=0 boundary_tests=15 cold_gpu_ms=293.478 cpu_us=6852.88 gpu_roundtrip_us=2081.37 cpu_over_gpu=3.29248

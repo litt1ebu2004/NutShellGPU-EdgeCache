@@ -1,0 +1,114 @@
+--- a/src/drt/CMakeLists.txt
++++ b/src/drt/CMakeLists.txt
+@@ -134,6 +134,15 @@
+     src/DesignCallBack.cpp
+ )
+ 
++option(DRT_CUDA_EDGES "Build CUDA preprocessing for DRT search edges" OFF)
++target_sources(drt PRIVATE src/dr/EdgeCache.cpp)
++if(DRT_CUDA_EDGES)
++  find_package(CUDAToolkit REQUIRED)
++  target_sources(drt PRIVATE src/dr/DrtEdgeMasks.cpp)
++  target_compile_definitions(drt PRIVATE DRT_CUDA_EDGES)
++  target_link_libraries(drt PRIVATE CUDA::cuda_driver CUDA::nvrtc)
++endif()
++
+ target_include_directories(drt
+   PUBLIC
+     include
+--- a/src/drt/src/dr/FlexGridGraph.h
++++ b/src/drt/src/dr/FlexGridGraph.h
+@@ -401,6 +401,9 @@
+         // std::cout <<"not valid edge";
+       }
+     }
++    if (sol && !edgeMasks_.empty()) {
++      edgeMasks_.clear();  // Later edits invalidate both endpoints.
++    }
+     return sol;
+   }
+   bool removeEdge(frMIdx x, frMIdx y, frMIdx z, frDirEnum dir)
+@@ -424,6 +427,9 @@
+           break;
+         default:;
+       }
++    }
++    if (sol && !edgeMasks_.empty()) {
++      edgeMasks_.clear();  // Later edits invalidate both endpoints.
+     }
+     return sol;
+   }
+@@ -860,6 +866,8 @@
+   int nTracksY() { return yCoords_.size(); }
+   void cleanup()
+   {
++    edgeMasks_.clear();
++    edgeMasks_.shrink_to_fit();
+     nodes_.clear();
+     nodes_.shrink_to_fit();
+     srcs_.clear();
+@@ -961,6 +969,8 @@
+   static_assert(sizeof(Node) == 12);
+ #endif
+   frVector<Node> nodes_;
++  std::vector<uint8_t> edgeMasks_;
++  void buildEdgeMasks();
+   std::vector<bool> prevDirs_;
+   std::vector<bool> srcs_;
+   std::vector<bool> dsts_;
+@@ -1205,6 +1215,7 @@
+       throw std::logic_error("don't serialize non-empty wavefront");
+     }
+     if (is_loading(ar)) {
++      edgeMasks_.clear();
+       tech_ = ar.getDesign()->getTech();
+     }
+     (ar) & drWorker_;
+--- a/src/drt/src/dr/FlexGridGraph.cpp
++++ b/src/drt/src/dr/FlexGridGraph.cpp
+@@ -70,6 +70,7 @@
+   getDim(xDim, yDim, zDim);
+   const int capacity = xDim * yDim * zDim;
+ 
++  edgeMasks_.clear();
+   nodes_.clear();
+   nodes_.resize(capacity, Node());
+   // new
+@@ -384,6 +385,7 @@
+   initGrids(xMap, yMap, zMap, followGuide);  // buildGridGraph
+   initEdges(
+       design, xMap, yMap, zMap, routeBBox, initDR);  // add edges and edgeCost
++  buildEdgeMasks();
+ }
+ 
+ // initialization helpers
+--- a/src/drt/src/dr/FlexGridGraph_maze.cpp
++++ b/src/drt/src/dr/FlexGridGraph_maze.cpp
+@@ -155,8 +155,15 @@
+                                     const FlexMazeIdx& dstMazeIdx2,
+                                     const Point& centerPt)
+ {
++  const auto x = currGrid.x();
++  const auto y = currGrid.y();
++  const auto z = currGrid.z();
++  const bool cached = !edgeMasks_.empty();
++  const auto mask = cached ? edgeMasks_[(z * yCoords_.size() + y) * xCoords_.size() + x] : 0;
+   for (const auto dir : frDirEnumAll) {
+-    if (isExpandable(currGrid, dir)) {
++    const bool connected = cached ? (mask & (1u << unsigned(dir))) != 0
++                                  : hasEdge(x, y, z, dir);
++    if (connected && isExpandable(currGrid, dir)) {
+       expand(currGrid, dir, dstMazeIdx1, dstMazeIdx2, centerPt);
+     }
+   }
+@@ -746,9 +753,8 @@
+   frMIdx gridX = currGrid.x();
+   frMIdx gridY = currGrid.y();
+   frMIdx gridZ = currGrid.z();
+-  bool hg = hasEdge(gridX, gridY, gridZ, dir);
+   reverse(gridX, gridY, gridZ, dir);
+-  if (!hg || isSrc(gridX, gridY, gridZ)
++  if (isSrc(gridX, gridY, gridZ)
+       || (getPrevAstarNodeDir({gridX, gridY, gridZ}) != frDirEnum::UNKNOWN)
+       ||  // comment out for non-buffer enablement
+       currGrid.getLastDir() == dir) {
