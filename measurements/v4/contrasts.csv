@@ -1,0 +1,7 @@
+reference,candidate,saved_s,reduction_pct,build_change_ms,bypass_change
+size,reuse_cpu,12.91,0.2948,-73.9812,-7254563
+adaptive,reuse,17.55,0.4084,98.0146,-8858765
+size,adaptive,82.48,1.8832,219.122,0
+reuse_cpu,reuse,87.12,1.995,391.1178,-1604202
+single,pinned,-25.28,-0.5923,2017.8897,0
+off,reuse,315.2,6.8596,12299.8217,-24456809208
